@@ -4,13 +4,13 @@
 
 ### Raw Data Files
 
-| File | Size | Lines | Description |
-|------|------|-------|-------------|
-| `mpesa_messages_alex.txt` | 7.2 KB | 35 | Alex's M-PESA SMS messages |
-| `mpesa_messages_nathan.txt` | 20.3 KB | 85 | Nathan's M-PESA SMS messages |
-| `StarlingStatement_01-12-2025_08-01-2026.csv` | 9.5 KB | 109 | Bank statement Dec 2025 - Jan 2026 |
-| `StarlingStatement_2025-09_2025-12.csv` | 19.7 KB | 234 | Bank statement Sep - Dec 2025 |
-| `StarlingStatement_2026-01_2026-01.csv` | 709 B | 8 | Bank statement Jan 2026 |
+| File | Size | Lines | Person | Description |
+|------|------|-------|--------|-------------|
+| `mpesa_messages_alex.txt` | 7.2 KB | 35 | Alex | M-PESA SMS messages |
+| `mpesa_messages_nathan.txt` | 20.3 KB | 85 | Nathan | M-PESA SMS messages |
+| `starling_nathan.csv` | 9.5 KB | 109 | Nathan | Bank statement Dec 2025 - Jan 2026 |
+| `starling_alex_2025-09_2025-12.csv` | 19.7 KB | 234 | Alex | Bank statement Sep - Dec 2025 |
+| `starling_alex_2026-01.csv` | 709 B | 8 | Alex | Bank statement Jan 2026 |
 
 ### Data Formats
 
@@ -19,7 +19,6 @@
 - **Columns**: `Date`, `Counter Party`, `Reference`, `Type`, `Amount (GBP)`, `Balance (GBP)`, `Spending Category`, `Notes`
 - **Date format**: `DD/MM/YYYY`
 - **Amount**: Negative for outgoing, positive for incoming
-- **Person**: Assumed to be Nathan (needs confirmation)
 
 #### 2. M-PESA SMS Messages (KSH)
 - **Format**: Plain text, one message per line
@@ -57,14 +56,14 @@
 
 ### Phase 1: Parse Starling Bank CSVs
 
-1. **Read and concatenate** all three Starling CSV files
+1. **Read Starling CSV files** with person derived from filename
 2. **Transform columns**:
    - `Date` -> `date` (convert to `YYYY-MM-DD`)
    - `Counter Party` -> `vendor`
    - `Amount (GBP)` -> `amount` (absolute value) + `direction`
    - `Spending Category` + `Reference` -> `description`
    - `Reference` -> `transaction_id`
-3. **Add static columns**: `person=nathan`, `currency=GBP`, `source=starling`
+3. **Add columns**: `person` (from filename), `currency=GBP`, `source=starling`
 
 ### Phase 2: Parse M-PESA Messages with LLM
 
@@ -77,7 +76,7 @@
    - Date
    - Description (inferred from context)
 3. **Filter out** messages where the LLM returns null/no transaction
-4. **Add static columns**: `person` from filename, `currency=KSH`, `source=mpesa`
+4. **Add columns**: `person` (from filename), `currency=KSH`, `source=mpesa`
 
 **LLM Prompt Strategy:**
 - Provide structured JSON output format
@@ -92,11 +91,19 @@
 
 ---
 
+## Decisions Made
+
+- **Include all transactions** - no date range filtering
+- **Ignore M-PESA transaction fees** - only track the principal amount
+- **Include all expense types** - no filtering by category (data bundles, personal, etc.)
+
+---
+
 ## Technical Stack
 
 - **Python** managed via `uv`
 - **pandas** for data manipulation
-- **ollama** CLI or Python client for LLM extraction
+- **ollama** with `gemma3:27b` for M-PESA message extraction
 - **git** for version control with clear commit messages
 
 ---
@@ -106,7 +113,12 @@
 ```
 december_expenses/
 ├── data/
-│   ├── raw/                          # Original files (unchanged)
+│   ├── raw/                          # Original files
+│   │   ├── mpesa_messages_alex.txt
+│   │   ├── mpesa_messages_nathan.txt
+│   │   ├── starling_nathan.csv
+│   │   ├── starling_alex_2025-09_2025-12.csv
+│   │   └── starling_alex_2026-01.csv
 │   ├── intermediary/
 │   │   ├── mpesa_parsed_alex.csv
 │   │   ├── mpesa_parsed_nathan.csv
@@ -121,12 +133,3 @@ december_expenses/
 ├── pyproject.toml
 └── PLAN.md
 ```
-
----
-
-## Open Questions
-
-1. **Starling statement owner**: Confirm the bank statements are Nathan's
-2. **Date range**: Include all transactions or filter to holiday period only?
-3. **Transaction costs**: M-PESA fees - ignore, separate line items, or add to amount?
-4. **Personal expenses**: Include phone data bundles, etc., or filter out?
